@@ -182,6 +182,27 @@ describe("AccountDetailView", () => {
     expect(contacts.text()).toContain("+1 555 0100");
   });
 
+  it("shows a contact's phone as a call link", async () => {
+    getJson.mockResolvedValue(accountDetail({ contacts: [contact({ phone: "+1 512 555 0142" })] }));
+    await mountView();
+
+    const phone = wrapper.find('[data-test="contact-phone"]');
+    expect(phone.element.tagName).toBe("A");
+    expect(phone.text()).toBe("+1 512 555 0142");
+    expect(phone.attributes("href")).toBe("tel:+15125550142");
+    const email = wrapper.find('[data-test="contact"] a[href^="mailto:"]');
+    expect(email.attributes("href")).toBe("mailto:dana.reyes@northwind.example");
+    expect(email.text()).toBe("dana.reyes@northwind.example");
+  });
+
+  it("shows no phone link for a contact without a phone", async () => {
+    getJson.mockResolvedValue(accountDetail({ contacts: [contact({ phone: null })] }));
+    await mountView();
+
+    expect(wrapper.find('[data-test="contact-phone"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="contact"]').text()).not.toContain("·");
+  });
+
   it("says when there are no contacts", async () => {
     getJson.mockResolvedValue(accountDetail({ contacts: [], contact_count: 0 }));
     await mountView();
