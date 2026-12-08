@@ -90,6 +90,14 @@ function openAccount(_event, { item }) {
   router.push(`/accounts/${item.id}`);
 }
 
+function clearFilters() {
+  clearTimeout(searchTimer);
+  searchInput.value = "";
+  search.value = "";
+  industry.value = null;
+  ownerId.value = null;
+}
+
 function hasPipeline(value) {
   return Number(value) > 0;
 }
@@ -158,12 +166,25 @@ function hasPipeline(value) {
         :items-length="total"
         :loading="loading"
         loading-text="Loading accounts…"
-        no-data-text="No accounts match these filters"
         item-value="id"
         hover
         style="cursor: pointer"
         @click:row="openAccount"
       >
+        <template #no-data>
+          <div class="py-4">
+            <div>No accounts match these filters</div>
+            <v-btn
+              variant="text"
+              color="primary"
+              class="mt-2"
+              data-test="clear-filters"
+              @click="clearFilters"
+            >
+              Clear filters
+            </v-btn>
+          </div>
+        </template>
         <template #[`item.name`]="{ item }">
           <span class="font-weight-bold" data-test="account-name">{{ item.name }}</span>
         </template>

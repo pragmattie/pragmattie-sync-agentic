@@ -247,6 +247,63 @@ describe("AccountsView", () => {
     expect(wrapper.text()).toContain("No accounts match these filters");
   });
 
+  it("shows Clear filters only in the no-results message", async () => {
+    await mountView();
+    expect(wrapper.find('[data-test="clear-filters"]').exists()).toBe(false);
+
+    accounts = [];
+    vi.useFakeTimers();
+    await wrapper.find('[data-test="search"] input').setValue("zzz");
+    vi.advanceTimersByTime(300);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(wrapper.text()).toContain("No accounts match these filters");
+    const button = wrapper.find('[data-test="clear-filters"]');
+    expect(button.exists()).toBe(true);
+    expect(button.text()).toBe("Clear filters");
+  });
+
+  it("clears the search, industry and owner and reloads page 1 once", async () => {
+    total = 120;
+    await mountView();
+    const table = wrapper.findComponent(VDataTableServer);
+    const [industrySelect, ownerSelect] = wrapper.findAllComponents({ name: "VSelect" });
+
+    table.vm.$emit("update:page", 3);
+    industrySelect.vm.$emit("update:modelValue", "Retail");
+    ownerSelect.vm.$emit("update:modelValue", 2);
+    await flushPromises();
+    accounts = [];
+    total = null;
+    vi.useFakeTimers();
+    await wrapper.find('[data-test="search"] input').setValue("zzz");
+    vi.advanceTimersByTime(300);
+    await flushPromises();
+    expect(lastParams()).toMatchObject({ q: "zzz", industry: "Retail", owner_id: 2 });
+
+    accounts = [account()];
+    const callsBefore = accountCalls().length;
+    await wrapper.find('[data-test="clear-filters"]').trigger("click");
+    vi.advanceTimersByTime(300);
+    await flushPromises();
+    vi.useRealTimers();
+
+    expect(accountCalls()).toHaveLength(callsBefore + 1);
+    expect(lastParams()).toEqual({
+      q: "",
+      industry: null,
+      owner_id: null,
+      limit: 25,
+      offset: 0,
+    });
+    expect(wrapper.find('[data-test="search"] input').element.value).toBe("");
+    expect(industrySelect.props("modelValue")).toBeNull();
+    expect(ownerSelect.props("modelValue")).toBeNull();
+    expect(wrapper.find('[data-test="account-name"]').text()).toBe("Northwind Example");
+    expect(wrapper.find('[data-test="clear-filters"]').exists()).toBe(false);
+  });
+
   it("shows an API error alert in place of the table, keeping the header and filters", async () => {
     getJson.mockImplementation((path) => {
       if (path === "/api/v1/reps") return Promise.resolve(reps);
