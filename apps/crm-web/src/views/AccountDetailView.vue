@@ -188,7 +188,11 @@ function stageColor(stage) {
                 <div class="text-body-2">
                   <a :href="`mailto:${contact.email}`">{{ contact.email }}</a>
                   <span v-if="contact.phone" class="text-medium-emphasis">
-                    · {{ contact.phone }}
+                    ·
+                    <a
+                      :href="`tel:${contact.phone.replace(/\s/g, '')}`"
+                      data-test="contact-phone"
+                    >{{ contact.phone }}</a>
                   </span>
                 </div>
               </v-list-item>
