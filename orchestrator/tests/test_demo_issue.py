@@ -7,6 +7,16 @@ from tests.fakes import REPO, FakeGitHub
 CONTACT_TITLE = "Demo: Account page: the Contacts card shows how many contacts there are"
 FILTERS_TITLE = 'Demo: Accounts: a "Clear filters" button when no accounts match'
 REHEARSAL_TITLE = "Demo: About page: show build"
+ONE_USE = [
+    "account-contact-count",
+    "account-opportunity-count",
+    "account-opportunity-sort",
+    "accounts-clear-filters",
+    "contact-phone-link",
+    "lead-email-link",
+    "lead-hot-score",
+]
+NEW = ["account-opportunity-sort", "lead-email-link", "lead-hot-score"]
 
 
 def _repository(*, milestone: bool = True) -> FakeGitHub:
@@ -18,31 +28,47 @@ def _repository(*, milestone: bool = True) -> FakeGitHub:
     return gh
 
 
-def test_the_five_demo_changes_are_there_and_well_formed():
-    assert demo_issue.names() == [
-        "account-contact-count",
-        "account-opportunity-count",
-        "accounts-clear-filters",
-        "contact-phone-link",
-        "rehearsal-about-note",
-    ]
+def _listed(out: str) -> dict[str, str]:
+    """Each line of ``list`` by the change's name, checking they come in name order."""
+    lines = out.splitlines()
+    listed = {line.split()[0]: line for line in lines}
+    assert list(listed) == demo_issue.names() and len(lines) == len(listed)
+    return listed
+
+
+def test_the_eight_demo_changes_are_there_and_well_formed():
+    assert demo_issue.names() == [*ONE_USE, "rehearsal-about-note"]
     change = demo_issue.load("account-contact-count")
     assert change.issue_title == CONTACT_TITLE
     assert change.body.startswith("## Goal\n")
     assert "## Part\n\nPragMattie Sync CRM\n" in change.body
 
 
-def test_list_shows_the_four_one_use_changes_fresh(capsys):
+def test_the_new_demo_changes_are_crm_changes_with_their_titles():
+    titles = {name: demo_issue.load(name).issue_title for name in NEW}
+    assert titles == {
+        "account-opportunity-sort": (
+            "Demo: Account page: the Opportunities table can be sorted by amount and close date"
+        ),
+        "lead-email-link": "Demo: Leads list: a lead's email can be clicked to write to them",
+        "lead-hot-score": "Demo: Leads list: hot leads stand out by their score",
+    }
+    for name in NEW:
+        change = demo_issue.load(name)
+        assert not change.repeatable
+        assert change.body.startswith("## Goal\n")
+        assert "## Part\n\nPragMattie Sync CRM\n" in change.body
+
+
+def test_list_shows_the_seven_one_use_changes_fresh(capsys):
     gh = _repository()
     assert demo_issue.main(["list"], gh=gh) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 5
-    assert lines[0].startswith("account-contact-count")
-    assert "fresh" in lines[0] and CONTACT_TITLE.removeprefix("Demo: ") in lines[0]
-    assert lines[1].startswith("account-opportunity-count") and "fresh" in lines[1]
-    assert lines[2].startswith("accounts-clear-filters") and "fresh" in lines[2]
-    assert lines[3].startswith("contact-phone-link") and "fresh" in lines[3]
-    assert lines[4].startswith("rehearsal-about-note") and "repeatable (next: 1)" in lines[4]
+    listed = _listed(capsys.readouterr().out)
+    assert len(listed) == 8
+    for name in ONE_USE:
+        assert "fresh" in listed[name], name
+        assert demo_issue.load(name).title in listed[name]
+    assert "repeatable (next: 1)" in listed["rehearsal-about-note"]
     assert gh.writes() == []
 
 
@@ -53,9 +79,9 @@ def test_list_shows_a_closed_demo_issue_as_used(capsys):
     gh.add_pr(241, "sha241")
     gh.prs[241]["title"] = FILTERS_TITLE  # a pull request doesn't use a change
     assert demo_issue.main(["list"], gh=gh) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert "used: #240 (closed)" in lines[0]
-    assert all("fresh" in line for line in lines[1:4])
+    listed = _listed(capsys.readouterr().out)
+    assert "used: #240 (closed)" in listed["account-contact-count"]
+    assert all("fresh" in listed[name] for name in ONE_USE[1:])
 
 
 def test_open_creates_the_issue_in_one_request(capsys):
@@ -86,6 +112,15 @@ def test_the_dry_run_prints_the_issue_and_creates_nothing(capsys):
     assert "Created" not in out
 
 
+def test_the_lead_email_link_dry_run_prints_its_title_and_creates_nothing(capsys):
+    gh = _repository()
+    assert demo_issue.main(["open", "lead-email-link", "--dry-run"], gh=gh) == 0
+    assert gh.writes() == []
+    out = capsys.readouterr().out
+    assert "Title:     Demo: Leads list: a lead's email can be clicked to write to them" in out
+    assert "Dry run: nothing was created." in out
+
+
 def test_an_unknown_name_is_refused(capsys):
     gh = _repository()
     assert demo_issue.main(["open", "dark-mode"], gh=gh) == 1
@@ -94,7 +129,8 @@ def test_an_unknown_name_is_refused(capsys):
     assert err == (
         "No demo change named 'dark-mode'. "
         "There are: account-contact-count, account-opportunity-count, "
-        "accounts-clear-filters, contact-phone-link, rehearsal-about-note."
+        "account-opportunity-sort, accounts-clear-filters, contact-phone-link, "
+        "lead-email-link, lead-hot-score, rehearsal-about-note."
     )
 
 
@@ -161,12 +197,12 @@ def test_list_shows_a_rehearsal_as_repeatable_with_its_next_number(capsys):
     gh = _rehearsed(_repository())
     gh.add_issue(240, CONTACT_TITLE, labels=["demo"])
     assert demo_issue.main(["list"], gh=gh) == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert "used: #240 (open)" in lines[0]
-    assert all("fresh" in line for line in lines[1:4])
-    assert lines[4].startswith("rehearsal-about-note")
-    assert "repeatable (next: 3)" in lines[4]
-    assert "About page: show build {n}" in lines[4]
+    listed = _listed(capsys.readouterr().out)
+    assert "used: #240 (open)" in listed["account-contact-count"]
+    assert all("fresh" in listed[name] for name in ONE_USE[1:])
+    rehearsal = listed["rehearsal-about-note"]
+    assert "repeatable (next: 3)" in rehearsal
+    assert "About page: show build {n}" in rehearsal
     assert gh.writes() == []
 
 
